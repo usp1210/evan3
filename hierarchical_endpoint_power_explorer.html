@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hierarchical Endpoint Power Explorer — ACM · CVH · NT-proBNP</title>
+<style>
+  :root{
+    --canvas:#12161f;
+    --canvas-2:#171d29;
+    --card:#f7f8fa;
+    --card-2:#eef0f4;
+    --ink:#151a22;
+    --ink-soft:#5a6272;
+    --line:#d8dce3;
+    --line-dark:#2a3140;
+    --acm:#c1443b;
+    --acm-soft:#f3dedc;
+    --cvh:#c98a2e;
+    --cvh-soft:#f6ecd3;
+    --bnp:#2f8f86;
+    --bnp-soft:#dcefed;
+    --gray-fill:#dde1e8;
+    --paper:#eef0f4;
+    --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Courier New', monospace;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--canvas);
+    color: var(--paper);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app { max-width: 1440px; margin: 0 auto; padding: 28px 28px 60px; }
+
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 16px; border-bottom: 1px solid var(--line-dark); padding-bottom: 20px; margin-bottom: 26px;
+  }
+  .eyebrow {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: #8b93a7; margin: 0 0 6px;
+  }
+  h1 {
+    font-family: var(--serif); font-weight: 400; font-size: 30px; margin: 0; color: #f4f5f7;
+    letter-spacing: 0.2px;
+  }
+  .tier-chips { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip {
+    font-family: var(--mono); font-size: 11.5px; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--line-dark); color: #cfd4e0; display: flex; align-items: center; gap: 7px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .workbench { display: grid; grid-template-columns: 380px 1fr; gap: 26px; align-items: start; }
+  @media (max-width: 980px) { .workbench { grid-template-columns: 1fr; } }
+
+  .rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 20px; }
+  @media (max-width: 980px) { .rail { position: static; } }
+
+  .mode-tabs { display: flex; background: var(--canvas-2); border-radius: var(--radius); padding: 4px; gap: 4px; }
+  .mode-tabs button {
+    flex: 1; border: none; background: transparent; color: #9aa2b4; font-family: var(--sans);
+    font-size: 13px; font-weight: 600; padding: 9px 8px; border-radius: 7px; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mode-tabs button.active { background: var(--card); color: var(--ink); }
+
+  .card {
+    background: var(--card); border-radius: var(--radius); padding: 16px 18px 18px;
+    border-left: 4px solid transparent;
+  }
+  .card.acm { border-left-color: var(--acm); }
+  .card.cvh { border-left-color: var(--cvh); }
+  .card.bnp { border-left-color: var(--bnp); }
+  .card.design { border-left-color: #7a86a3; }
+  .card.sim { border-left-color: #7a86a3; }
+
+  .card h2 {
+    font-family: var(--serif); font-size: 15.5px; font-weight: 600; margin: 0 0 4px; color: var(--ink);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card .sub { font-size: 11.5px; color: var(--ink-soft); margin: 0 0 12px; line-height: 1.4; }
+
+  .ctrl { margin-bottom: 12px; }
+  .ctrl:last-child { margin-bottom: 0; }
+  .ctrl-label {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;
+    font-size: 12.5px; color: var(--ink); font-weight: 600;
+  }
+  .ctrl-label .desc { font-weight: 400; color: var(--ink-soft); font-size: 11px; }
+  .ctrl-num {
+    width: 74px; font-family: var(--mono); font-size: 12.5px; text-align: right; padding: 3px 6px;
+    border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink);
+  }
+  input[type="range"] {
+    width: 100%; accent-color: #6b7280; height: 4px; margin: 4px 0 0;
+  }
+  .card.acm input[type="range"] { accent-color: var(--acm); }
+  .card.cvh input[type="range"] { accent-color: var(--cvh); }
+  .card.bnp input[type="range"] { accent-color: var(--bnp); }
+
+  .run-panel { display: flex; flex-direction: column; gap: 10px; }
+  .run-btn {
+    background: #f4f5f7; color: var(--ink); border: none; border-radius: var(--radius);
+    padding: 13px 16px; font-family: var(--sans); font-weight: 700; font-size: 14px; cursor: pointer;
+    letter-spacing: 0.2px; transition: transform 0.1s ease;
+  }
+  .run-btn:hover { transform: translateY(-1px); }
+  .run-btn:disabled { opacity: 0.55; cursor: progress; transform: none; }
+  .progress-track {
+    height: 5px; background: var(--canvas-2); border-radius: 4px; overflow: hidden; display: none;
+  }
+  .progress-track.active { display: block; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--acm), var(--cvh), var(--bnp)); transition: width 0.15s linear; }
+  .progress-label { font-family: var(--mono); font-size: 11px; color: #9aa2b4; text-align: right; }
+
+  main.results { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+  .readout {
+    background: var(--card); border-radius: var(--radius); padding: 22px 26px; display: flex;
+    flex-wrap: wrap; gap: 32px; align-items: center;
+  }
+  .readout .headline { min-width: 220px; }
+  .readout .headline .label { font-size: 11.5px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 4px; }
+  .readout .headline .value { font-family: var(--mono); font-size: 46px; font-weight: 700; color: var(--ink); line-height: 1; }
+  .readout .headline .value.pending { color: #b7bcc7; }
+  .readout .stat-grid { display: flex; gap: 26px; flex-wrap: wrap; }
+  .readout .stat { min-width: 110px; }
+  .readout .stat .k { font-size: 10.5px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em; }
+  .readout .stat .v { font-family: var(--mono); font-size: 18px; color: var(--ink); font-weight: 600; }
+
+  .panel { background: var(--card); border-radius: var(--radius); padding: 20px 22px; }
+  .panel h3 {
+    font-family: var(--serif); font-size: 15px; font-weight: 600; margin: 0 0 3px; color: var(--ink);
+  }
+  .panel .panel-sub { font-size: 11.5px; color: var(--ink-soft); margin: 0 0 16px; }
+
+  .funnel-legend { display: flex; gap: 18px; margin-top: 14px; flex-wrap: wrap; }
+  .funnel-legend .item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-soft); }
+  .funnel-legend .sw { width: 10px; height: 10px; border-radius: 2px; }
+
+  .placeholder-note {
+    font-size: 12.5px; color: var(--ink-soft); text-align: center; padding: 30px 10px;
+  }
+
+  footer.methodology {
+    margin-top: 6px; font-size: 11.5px; color: #7d8598; line-height: 1.6; border-top: 1px solid var(--line-dark);
+    padding-top: 16px;
+  }
+  footer.methodology b { color: #aab1c2; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow">Hierarchical composite endpoint · Finkelstein–Schoenfeld test</p>
+      <h1>Power &amp; Sample-Size Explorer</h1>
+    </div>
+    <div class="tier-chips">
+      <span class="chip"><span class="dot" style="background:var(--acm)"></span>Tier 1 — All-cause mortality</span>
+      <span class="chip"><span class="dot" style="background:var(--cvh)"></span>Tier 2 — CV hospitalization</span>
+      <span class="chip"><span class="dot" style="background:var(--bnp)"></span>Tier 3 — NT-proBNP</span>
+    </div>
+  </header>
+
+  <div class="workbench">
+
+    <!-- ============================ CONTROL RAIL ============================ -->
+    <aside class="rail">
+
+      <div class="mode-tabs">
+        <button id="tabPower" class="active">Estimate power</button>
+        <button id="tabSampleSize">Estimate sample size</button>
+      </div>
+
+      <div class="card design">
+        <h2>Trial design</h2>
+        <p class="sub">Randomized population and follow-up.</p>
+
+        <div class="ctrl" id="row_nEnrolled">
+          <div class="ctrl-label"><span>Enrolled N</span><input class="ctrl-num" id="nEnrolled_num" type="number"></div>
+          <input type="range" id="nEnrolled_range" min="100" max="1500" step="5">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Excluded fraction</span><input class="ctrl-num" id="excludeFrac_num" type="number" step="0.01"></div>
+          <input type="range" id="excludeFrac_range" min="0" max="0.4" step="0.01">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Allocation ratio (trt:ctrl)</span><input class="ctrl-num" id="allocRatio_num" type="number" step="0.5"></div>
+          <input type="range" id="allocRatio_range" min="1" max="4" step="0.5">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Follow-up (months)</span><input class="ctrl-num" id="followup_num" type="number" step="1"></div>
+          <input type="range" id="followup_range" min="6" max="60" step="1">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Alpha (two-sided)</span><input class="ctrl-num" id="alpha_num" type="number" step="0.005"></div>
+          <input type="range" id="alpha_range" min="0.01" max="0.10" step="0.005">
+        </div>
+      </div>
+
+      <div class="card acm">
+        <h2>Tier 1 — All-cause mortality</h2>
+        <p class="sub">Exponential time-to-death; compared first.</p>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Control cum. mortality by follow-up</span><input class="ctrl-num" id="acmCtrlCuminc_num" type="number" step="0.01"></div>
+          <input type="range" id="acmCtrlCuminc_range" min="0.05" max="0.75" step="0.01">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Hazard ratio (trt vs ctrl)</span><input class="ctrl-num" id="acmHR_num" type="number" step="0.01"></div>
+          <input type="range" id="acmHR_range" min="0.30" max="1.20" step="0.01">
+        </div>
+      </div>
+
+      <div class="card cvh">
+        <h2>Tier 2 — CV hospitalization</h2>
+        <p class="sub">Cumulative frequency; pairs tied on ACM only, truncated to the shorter subject's follow-up.</p>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Mean count by follow-up — control</span><input class="ctrl-num" id="cvhCtrlMean_num" type="number" step="0.05"></div>
+          <input type="range" id="cvhCtrlMean_range" min="0.1" max="3.0" step="0.05">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Mean count by follow-up — treatment</span><input class="ctrl-num" id="cvhTrtMean_num" type="number" step="0.05"></div>
+          <input type="range" id="cvhTrtMean_range" min="0.1" max="3.0" step="0.05">
+        </div>
+      </div>
+
+      <div class="card bnp">
+        <h2>Tier 3 — NT-proBNP</h2>
+        <p class="sub">CFB at last non-missing pair; win requires |Δ| ≥ threshold, else tie.</p>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Mean CFB (pg/mL) — control</span><input class="ctrl-num" id="bnpCtrlMean_num" type="number" step="10"></div>
+          <input type="range" id="bnpCtrlMean_range" min="-1000" max="1000" step="10">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Mean CFB (pg/mL) — treatment</span><input class="ctrl-num" id="bnpTrtMean_num" type="number" step="10"></div>
+          <input type="range" id="bnpTrtMean_range" min="-1000" max="1000" step="10">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>SD of CFB (pg/mL)</span><input class="ctrl-num" id="bnpSD_num" type="number" step="50"></div>
+          <input type="range" id="bnpSD_range" min="200" max="3000" step="50">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Win threshold (pg/mL)</span><input class="ctrl-num" id="bnpThreshold_num" type="number" step="25"></div>
+          <input type="range" id="bnpThreshold_range" min="0" max="1500" step="25">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Pr[no non-missing pair]</span><input class="ctrl-num" id="bnpMissingProb_num" type="number" step="0.01"></div>
+          <input type="range" id="bnpMissingProb_range" min="0" max="0.4" step="0.01">
+        </div>
+      </div>
+
+      <div class="card design">
+        <h2>Other assumptions</h2>
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Dropout rate (annual)</span><input class="ctrl-num" id="dropoutAnnual_num" type="number" step="0.01"></div>
+          <input type="range" id="dropoutAnnual_range" min="0" max="0.25" step="0.01">
+        </div>
+      </div>
+
+      <div class="card sim" id="cardSimSettings">
+        <h2>Simulation settings</h2>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Simulated trials</span><input class="ctrl-num" id="nSim_num" type="number" step="10"></div>
+          <input type="range" id="nSim_range" min="20" max="2000" step="10">
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-label"><span>Random seed</span><input class="ctrl-num" id="seed_num" type="number" step="1"></div>
+        </div>
+
+        <!-- sample-size only fields -->
+        <div id="sampleSizeFields" style="display:none;">
+          <div class="ctrl">
+            <div class="ctrl-label"><span>Target power</span><input class="ctrl-num" id="targetPower_num" type="number" step="0.01"></div>
+            <input type="range" id="targetPower_range" min="0.5" max="0.99" step="0.01">
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-label"><span>Enrolled N — sweep min</span><input class="ctrl-num" id="nMin_num" type="number" step="10"></div>
+            <input type="range" id="nMin_range" min="60" max="1000" step="10">
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-label"><span>Enrolled N — sweep max</span><input class="ctrl-num" id="nMax_num" type="number" step="10"></div>
+            <input type="range" id="nMax_range" min="200" max="2000" step="10">
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-label"><span>Sweep points</span><input class="ctrl-num" id="nPoints_num" type="number" step="1"></div>
+            <input type="range" id="nPoints_range" min="4" max="12" step="1">
+          </div>
+        </div>
+      </div>
+
+      <div class="run-panel">
+        <button class="run-btn" id="runBtn">Run simulation</button>
+        <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-label" id="progressLabel"></div>
+      </div>
+
+    </aside>
+
+    <!-- ============================ RESULTS ============================ -->
+    <main class="results">
+
+      <div class="readout">
+        <div class="headline">
+          <p class="label" id="headlineLabel">Estimated power</p>
+          <div class="value pending" id="headlineValue">—</div>
+        </div>
+        <div class="stat-grid" id="statGrid">
+          <div class="stat"><div class="k">n·trt / n·ctrl</div><div class="v" id="statN">—</div></div>
+          <div class="stat"><div class="k">Mean Z</div><div class="v" id="statZ">—</div></div>
+          <div class="stat"><div class="k">Median p</div><div class="v" id="statP">—</div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Tie-break cascade</h3>
+        <p class="panel-sub">Share of all cross-arm pairwise comparisons resolved at each tier (averaged across simulated trials).</p>
+        <div id="funnelHost"><div class="placeholder-note">Run a simulation to see how comparisons flow through ACM → CVH → NT-proBNP.</div></div>
+        <div class="funnel-legend">
+          <span class="item"><span class="sw" style="background:var(--acm)"></span>Decided by ACM</span>
+          <span class="item"><span class="sw" style="background:var(--cvh)"></span>Decided by CVH</span>
+          <span class="item"><span class="sw" style="background:var(--bnp)"></span>Decided by NT-proBNP</span>
+          <span class="item"><span class="sw" style="background:var(--gray-fill)"></span>No clear winner (tie / indeterminate)</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 id="chartTitle">Distribution of simulated Z-statistics</h3>
+        <p class="panel-sub" id="chartSub">Dashed lines mark the two-sided critical value at the chosen alpha.</p>
+        <div id="chartHost"><div class="placeholder-note">Results will appear here after you run a simulation.</div></div>
+      </div>
+
+      <footer class="methodology">
+        <b>Method.</b> Every subject pair in the pooled sample is scored via a three-tier hierarchy
+        (ACM → CVH → NT-proBNP); each subject's net score against all others forms a Finkelstein–Schoenfeld
+        / generalized Gehan–Wilcoxon statistic, tested via the classical finite-population variance of a
+        group sum. CV hospitalizations are modeled as a per-patient Poisson process (truncated at death/
+        dropout/administrative end); NT-proBNP CFB is Normal with an explicit missingness probability.
+        All computation runs locally in your browser — no data leaves this page.
+      </footer>
+
+    </main>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// CORE SIMULATION ENGINE
+// =====================================================================
+function mulberry32(seed) {
+  return function() {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randExp(rng, rate) { return -Math.log(1 - rng()) / rate; }
+function randNormal(rng, mean, sd) {
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return mean + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function randPoisson(rng, lambda) {
+  if (lambda <= 0) return 0;
+  const L = Math.exp(-lambda);
+  let k = 0, p = 1;
+  do { k++; p *= rng(); } while (p > L);
+  return k - 1;
+}
+function normalCDF(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp(-x * x / 2);
+  let prob = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  if (x > 0) prob = 1 - prob;
+  return prob;
+}
+function deriveDesign(p) {
+  const nTotal = Math.round(p.nEnrolled * (1 - p.excludeFrac));
+  const nCtrl = Math.round(nTotal / (p.allocRatio + 1));
+  const nTrt = nTotal - nCtrl;
+  return { nTotal, nCtrl, nTrt };
+}
+function deriveRates(p) {
+  const acmRateCtrl = -Math.log(1 - p.acmCtrlCuminc) / p.followup;
+  const acmRateTrt = acmRateCtrl * p.acmHR;
+  const dropoutRate = p.dropoutAnnual / 12;
+  const hazCtrl = acmRateCtrl + dropoutRate;
+  const hazTrt = acmRateTrt + dropoutRate;
+  const eRiskCtrl = (1 - Math.exp(-hazCtrl * p.followup)) / hazCtrl;
+  const eRiskTrt = (1 - Math.exp(-hazTrt * p.followup)) / hazTrt;
+  const lambdaCtrl = p.cvhCtrlMean / eRiskCtrl;
+  const lambdaTrt = p.cvhTrtMean / eRiskTrt;
+  return { acmRateCtrl, acmRateTrt, dropoutRate, lambdaCtrl, lambdaTrt };
+}
+function simulateArm(rng, n, acmRate, dropoutRate, lambdaH, bnpMean, bnpSD, bnpMissingProb, followup) {
+  const acmTime = new Float64Array(n);
+  const acmEvent = new Uint8Array(n);
+  const eventTimes = new Array(n);
+  const bnpCfb = new Float64Array(n);
+  const bnpMissing = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const trueDeath = randExp(rng, acmRate);
+    const dropout = randExp(rng, dropoutRate);
+    const admin = Math.min(followup, dropout);
+    const event = trueDeath <= admin ? 1 : 0;
+    const time = Math.min(trueDeath, admin);
+    acmTime[i] = time; acmEvent[i] = event;
+    const nEv = randPoisson(rng, lambdaH * time);
+    const times = new Array(nEv);
+    for (let k = 0; k < nEv; k++) times[k] = rng() * time;
+    times.sort((a, b) => a - b);
+    eventTimes[i] = times;
+    bnpCfb[i] = randNormal(rng, bnpMean, bnpSD);
+    bnpMissing[i] = rng() < bnpMissingProb ? 1 : 0;
+  }
+  return { n, acmTime, acmEvent, eventTimes, bnpCfb, bnpMissing };
+}
+function poolArms(a, b) {
+  const n = a.n + b.n;
+  const acmTime = new Float64Array(n); acmTime.set(a.acmTime, 0); acmTime.set(b.acmTime, a.n);
+  const acmEvent = new Uint8Array(n); acmEvent.set(a.acmEvent, 0); acmEvent.set(b.acmEvent, a.n);
+  const eventTimes = a.eventTimes.concat(b.eventTimes);
+  const bnpCfb = new Float64Array(n); bnpCfb.set(a.bnpCfb, 0); bnpCfb.set(b.bnpCfb, a.n);
+  const bnpMissing = new Uint8Array(n); bnpMissing.set(a.bnpMissing, 0); bnpMissing.set(b.bnpMissing, a.n);
+  return { n, acmTime, acmEvent, eventTimes, bnpCfb, bnpMissing, nTrt: a.n };
+}
+function countLE(arr, threshold) {
+  let c = 0;
+  for (let k = 0; k < arr.length; k++) { if (arr[k] <= threshold) c++; else break; }
+  return c;
+}
+function compareU(pool, i, j, bnpThreshold) {
+  const ei = pool.acmEvent[i], ej = pool.acmEvent[j];
+  const ti = pool.acmTime[i], tj = pool.acmTime[j];
+  let tier1;
+  if (ei === 1 && ej === 1) {
+    tier1 = ti > tj ? 1 : (ti < tj ? -1 : 0);
+  } else if (ei === 1 && ej === 0) {
+    tier1 = (tj >= ti) ? -1 : NaN;
+  } else if (ei === 0 && ej === 1) {
+    tier1 = (ti >= tj) ? 1 : NaN;
+  } else {
+    tier1 = 0;
+  }
+  if (Number.isNaN(tier1)) return { value: NaN, tier: 'NA' };
+  if (tier1 !== 0) return { value: tier1, tier: 'ACM' };
+
+  const horizon = Math.min(ti, tj);
+  const ci = countLE(pool.eventTimes[i], horizon);
+  const cj = countLE(pool.eventTimes[j], horizon);
+  const tier2 = ci < cj ? 1 : (ci > cj ? -1 : 0);
+  if (tier2 !== 0) return { value: tier2, tier: 'CVH' };
+
+  if (pool.bnpMissing[i] || pool.bnpMissing[j]) return { value: 0, tier: 'tie' };
+  const diff = pool.bnpCfb[j] - pool.bnpCfb[i];
+  if (diff >= bnpThreshold) return { value: 1, tier: 'BNP' };
+  if (diff <= -bnpThreshold) return { value: -1, tier: 'BNP' };
+  return { value: 0, tier: 'tie' };
+}
+function runOneTrial(pool, alpha, bnpThreshold) {
+  const N = pool.n, nTrt = pool.nTrt, nCtrl = N - nTrt;
+  const w = new Float64Array(N);
+  let crossTotal = 0, crossACM = 0, crossCVH = 0, crossBNP = 0, crossUnusable = 0, crossTie = 0;
+  for (let i = 0; i < N; i++) {
+    for (let j = i + 1; j < N; j++) {
+      const res = compareU(pool, i, j, bnpThreshold);
+      if (!Number.isNaN(res.value)) { w[i] += res.value; w[j] -= res.value; }
+      if (i < nTrt && j >= nTrt) {
+        crossTotal++;
+        if (res.tier === 'ACM') crossACM++;
+        else if (res.tier === 'CVH') crossCVH++;
+        else if (res.tier === 'BNP') crossBNP++;
+        else if (res.tier === 'NA') crossUnusable++;
+        else crossTie++;
+      }
+    }
+  }
+  let O = 0; for (let i = 0; i < nTrt; i++) O += w[i];
+  let meanW = 0; for (let i = 0; i < N; i++) meanW += w[i]; meanW /= N;
+  let varPop = 0; for (let i = 0; i < N; i++) { const d = w[i] - meanW; varPop += d * d; } varPop /= N;
+  const varO = nTrt * nCtrl * varPop / (N - 1);
+  const z = varO > 0 ? O / Math.sqrt(varO) : NaN;
+  const p = Number.isNaN(z) ? NaN : 2 * (1 - normalCDF(Math.abs(z)));
+  const significant = !Number.isNaN(p) && p < alpha;
+  return {
+    z, p, significant,
+    pctACM: 100 * crossACM / crossTotal, pctCVH: 100 * crossCVH / crossTotal,
+    pctBNP: 100 * crossBNP / crossTotal, pctUnusable: 100 * crossUnusable / crossTotal,
+    pctTie: 100 * crossTie / crossTotal
+  };
+}
+
+// =====================================================================
+// UI WIRING
+// =====================================================================
+const DEFAULTS = {
+  nEnrolled: 510, excludeFrac: 0.10, allocRatio: 2, followup: 30, alpha: 0.04,
+  acmCtrlCuminc: 0.40, acmHR: 0.70,
+  cvhCtrlMean: 1.15, cvhTrtMean: 0.75,
+  bnpCtrlMean: 200, bnpTrtMean: -300, bnpSD: 1500, bnpThreshold: 500, bnpMissingProb: 0.05,
+  dropoutAnnual: 0.03,
+  nSim: 300, seed: 20260716,
+  targetPower: 0.90, nMin: 200, nMax: 900, nPoints: 6
+};
+
+const FIELD_IDS = ['nEnrolled','excludeFrac','allocRatio','followup','alpha',
+  'acmCtrlCuminc','acmHR','cvhCtrlMean','cvhTrtMean',
+  'bnpCtrlMean','bnpTrtMean','bnpSD','bnpThreshold','bnpMissingProb',
+  'dropoutAnnual','nSim','seed','targetPower','nMin','nMax','nPoints'];
+
+function bindPair(id, onChange) {
+  const range = document.getElementById(id + '_range');
+  const num = document.getElementById(id + '_num');
+  function setBoth(v) {
+    if (range) range.value = v;
+    if (num) num.value = v;
+  }
+  setBoth(DEFAULTS[id]);
+  if (range) range.addEventListener('input', () => { num.value = range.value; if (onChange) onChange(); });
+  if (num) num.addEventListener('input', () => { if (range) range.value = num.value; if (onChange) onChange(); });
+  return { get: () => parseFloat(num.value), setBoth };
+}
+
+const fields = {};
+FIELD_IDS.forEach(id => { fields[id] = bindPair(id); });
+
+function readParams() {
+  const p = {};
+  FIELD_IDS.forEach(id => { p[id] = fields[id].get(); });
+  return p;
+}
+
+// ---- mode toggle ----
+let mode = 'power';
+const tabPower = document.getElementById('tabPower');
+const tabSS = document.getElementById('tabSampleSize');
+const ssFields = document.getElementById('sampleSizeFields');
+const headlineLabel = document.getElementById('headlineLabel');
+const chartTitle = document.getElementById('chartTitle');
+const chartSub = document.getElementById('chartSub');
+const rowNEnrolled = document.getElementById('row_nEnrolled');
+
+function setMode(m) {
+  mode = m;
+  tabPower.classList.toggle('active', m === 'power');
+  tabSS.classList.toggle('active', m === 'sampleSize');
+  ssFields.style.display = (m === 'sampleSize') ? 'block' : 'none';
+  rowNEnrolled.style.display = (m === 'sampleSize') ? 'none' : 'block';
+  headlineLabel.textContent = (m === 'sampleSize') ? 'Estimated required enrolled N' : 'Estimated power';
+  chartTitle.textContent = (m === 'sampleSize') ? 'Power vs. enrolled N' : 'Distribution of simulated Z-statistics';
+  chartSub.textContent = (m === 'sampleSize')
+    ? 'Dashed line marks the target power; marker shows the smallest swept N that reaches it.'
+    : 'Dashed lines mark the two-sided critical value at the chosen alpha.';
+  resetResults();
+}
+tabPower.addEventListener('click', () => setMode('power'));
+tabSS.addEventListener('click', () => setMode('sampleSize'));
+
+function resetResults() {
+  document.getElementById('headlineValue').textContent = '—';
+  document.getElementById('headlineValue').classList.add('pending');
+  document.getElementById('statN').textContent = '—';
+  document.getElementById('statZ').textContent = '—';
+  document.getElementById('statP').textContent = '—';
+  document.getElementById('funnelHost').innerHTML =
+    '<div class="placeholder-note">Run a simulation to see how comparisons flow through ACM → CVH → NT-proBNP.</div>';
+  document.getElementById('chartHost').innerHTML =
+    '<div class="placeholder-note">Results will appear here after you run a simulation.</div>';
+}
+
+// =====================================================================
+// RENDERING: cascade funnel (SVG)
+// =====================================================================
+function renderFunnel(pctACM, pctCVH, pctBNP) {
+  const w = 640, h = 150, barH = 30, gap = 22, cx = w / 2;
+  const bar1Total = 100, bar1Res = pctACM;
+  const bar2Total = 100 - pctACM, bar2Res = pctCVH;
+  const bar3Total = 100 - pctACM - pctCVH, bar3Res = pctBNP;
+  const scale = (w - 40) / 100;
+
+  function barSVG(y, total, resolved, color, label, sublabel) {
+    const totalW = Math.max(total, 0) * scale;
+    const resW = Math.max(resolved, 0) * scale;
+    const x0 = cx - totalW / 2;
+    return `
+      <rect x="${x0}" y="${y}" width="${totalW}" height="${barH}" rx="5" fill="var(--gray-fill)"></rect>
+      <rect x="${x0}" y="${y}" width="${resW}" height="${barH}" rx="5" fill="${color}"></rect>
+      <text x="${cx}" y="${y - 7}" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="#5a6272">${label}</text>
+      <text x="${cx}" y="${y + barH / 2 + 4}" text-anchor="middle" font-family="var(--mono)" font-size="12" font-weight="700" fill="${resolved > 8 ? '#ffffff' : '#151a22'}"
+            style="${resW < 30 ? 'display:none' : ''}">${resolved.toFixed(1)}%</text>
+      <text x="${x0 + totalW + 10}" y="${y + barH / 2 + 4}" font-family="var(--sans)" font-size="10.5" fill="#8b93a7">${sublabel}</text>
+    `;
+  }
+
+  const svg = `
+  <svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px; display:block; margin:0 auto;">
+    ${barSVG(20, bar1Total, bar1Res, 'var(--acm)', 'ACM', 'of all pairs entering')}
+    ${barSVG(20 + barH + gap, bar2Total, bar2Res, 'var(--cvh)', 'CVH', 'of pairs tied on ACM')}
+    ${barSVG(20 + 2 * (barH + gap), bar3Total, bar3Res, 'var(--bnp)', 'NT-proBNP', 'of pairs tied on ACM+CVH')}
+  </svg>`;
+  document.getElementById('funnelHost').innerHTML = svg;
+}
+
+// =====================================================================
+// RENDERING: z-statistic histogram (power mode)
+// =====================================================================
+function renderZHistogram(zs, alpha) {
+  const w = 680, h = 220, padL = 34, padB = 26, padT = 10, padR = 14;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const finite = zs.filter(z => Number.isFinite(z));
+  if (finite.length === 0) {
+    document.getElementById('chartHost').innerHTML = '<div class="placeholder-note">No finite Z-statistics to display.</div>';
+    return;
+  }
+  const lo = Math.min(...finite, -4), hi = Math.max(...finite, 4);
+  const nBins = 28;
+  const binW = (hi - lo) / nBins;
+  const bins = new Array(nBins).fill(0);
+  finite.forEach(z => {
+    let idx = Math.floor((z - lo) / binW);
+    if (idx < 0) idx = 0; if (idx >= nBins) idx = nBins - 1;
+    bins[idx]++;
+  });
+  const maxCount = Math.max(...bins, 1);
+  const xScale = v => padL + (v - lo) / (hi - lo) * plotW;
+  const yScale = c => padT + plotH - (c / maxCount) * plotH;
+
+  const crit = normalCritValue(alpha);
+  let bars = '';
+  bins.forEach((c, i) => {
+    const x0 = xScale(lo + i * binW), x1 = xScale(lo + (i + 1) * binW);
+    const y = yScale(c);
+    bars += `<rect x="${x0}" y="${y}" width="${Math.max(x1 - x0 - 1, 1)}" height="${padT + plotH - y}" fill="#8ea0c9" opacity="0.85"></rect>`;
+  });
+  const xCritPos = xScale(crit), xCritNeg = xScale(-crit);
+  const axis = `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1"></line>`;
+  const critLines = `
+    <line x1="${xCritPos}" y1="${padT}" x2="${xCritPos}" y2="${padT + plotH}" stroke="#c1443b" stroke-width="1.5" stroke-dasharray="4,3"></line>
+    <line x1="${xCritNeg}" y1="${padT}" x2="${xCritNeg}" y2="${padT + plotH}" stroke="#c1443b" stroke-width="1.5" stroke-dasharray="4,3"></line>
+  `;
+  const svg = `
+  <svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px; display:block; margin:0 auto;">
+    ${bars}${axis}${critLines}
+    <text x="${padL}" y="${h - 6}" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">${lo.toFixed(1)}</text>
+    <text x="${padL + plotW}" y="${h - 6}" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">${hi.toFixed(1)}</text>
+    <text x="${cx0(w)}" y="${h - 6}" text-anchor="middle" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">Z</text>
+  </svg>`;
+  document.getElementById('chartHost').innerHTML = svg;
+  function cx0(ww){ return ww/2; }
+}
+
+function normalCritValue(alpha) {
+  // bisection for the inverse normal CDF at 1 - alpha/2 (normalCDF(x) = P(Z<=x))
+  const target = 1 - alpha / 2;
+  let lo = 0, hi = 6;
+  for (let it = 0; it < 60; it++) {
+    const mid = (lo + hi) / 2;
+    if (normalCDF(mid) < target) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// =====================================================================
+// RENDERING: power curve (sample-size mode)
+// =====================================================================
+function renderPowerCurve(points, targetPower, recommendedN) {
+  const w = 680, h = 240, padL = 44, padB = 30, padT = 14, padR = 20;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const xs = points.map(p => p.n);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const xScale = v => padL + (v - xMin) / (xMax - xMin || 1) * plotW;
+  const yScale = v => padT + plotH - (v / 100) * plotH;
+
+  let path = '';
+  points.forEach((pt, i) => {
+    const x = xScale(pt.n), y = yScale(pt.power * 100);
+    path += (i === 0 ? 'M' : 'L') + x + ',' + y + ' ';
+  });
+  const dots = points.map(pt => `<circle cx="${xScale(pt.n)}" cy="${yScale(pt.power * 100)}" r="3.5" fill="#2f8f86"></circle>`).join('');
+  const targetY = yScale(targetPower * 100);
+  const targetLine = `<line x1="${padL}" y1="${targetY}" x2="${padL + plotW}" y2="${targetY}" stroke="#c1443b" stroke-width="1.5" stroke-dasharray="4,3"></line>`;
+  let marker = '';
+  if (recommendedN != null) {
+    const mx = xScale(recommendedN);
+    marker = `<line x1="${mx}" y1="${padT}" x2="${mx}" y2="${padT + plotH}" stroke="#c98a2e" stroke-width="1.5" stroke-dasharray="2,3"></line>
+      <text x="${mx}" y="${padT - 3}" text-anchor="middle" font-family="var(--mono)" font-size="10.5" fill="#c98a2e">N≈${recommendedN}</text>`;
+  }
+  const axisX = `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1"></line>`;
+  const axisY = `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1"></line>`;
+
+  const svg = `
+  <svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px; display:block; margin:0 auto;">
+    ${axisX}${axisY}${targetLine}${marker}
+    <path d="${path}" fill="none" stroke="#2f8f86" stroke-width="2.2"></path>
+    ${dots}
+    <text x="${padL}" y="${h - 8}" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">${xMin}</text>
+    <text x="${padL + plotW}" y="${h - 8}" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">${xMax}</text>
+    <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">100%</text>
+    <text x="${padL - 8}" y="${padT + plotH}" text-anchor="end" font-family="var(--mono)" font-size="10.5" fill="#8b93a7">0%</text>
+  </svg>`;
+  document.getElementById('chartHost').innerHTML = svg;
+}
+
+// =====================================================================
+// RUN CONTROLS
+// =====================================================================
+const runBtn = document.getElementById('runBtn');
+const progressTrack = document.getElementById('progressTrack');
+const progressFill = document.getElementById('progressFill');
+const progressLabel = document.getElementById('progressLabel');
+
+function showProgress(frac, text) {
+  progressTrack.classList.add('active');
+  progressFill.style.width = (frac * 100).toFixed(1) + '%';
+  progressLabel.textContent = text;
+}
+function hideProgress() {
+  progressTrack.classList.remove('active');
+  progressLabel.textContent = '';
+}
+
+function fmtN(design) { return design.nTrt + ' / ' + design.nCtrl; }
+
+function runPowerAt(pEnrolled, nSim, onDone) {
+  const p = readParams();
+  p.nEnrolled = pEnrolled;
+  const design = deriveDesign(p);
+  const rates = deriveRates(p);
+  const rng = mulberry32(p.seed >>> 0);
+  const results = [];
+  const CHUNK = Math.max(1, Math.floor(4_000_000 / (design.nTotal * design.nTotal + 1)));
+  let s = 0;
+  function step() {
+    const end = Math.min(nSim, s + CHUNK);
+    for (; s < end; s++) {
+      const trt = simulateArm(rng, design.nTrt, rates.acmRateTrt, rates.dropoutRate, rates.lambdaTrt,
+        p.bnpTrtMean, p.bnpSD, p.bnpMissingProb, p.followup);
+      const ctrl = simulateArm(rng, design.nCtrl, rates.acmRateCtrl, rates.dropoutRate, rates.lambdaCtrl,
+        p.bnpCtrlMean, p.bnpSD, p.bnpMissingProb, p.followup);
+      const pool = poolArms(trt, ctrl);
+      results.push(runOneTrial(pool, p.alpha, p.bnpThreshold));
+    }
+    return { s, results, design };
+  }
+  return { design, rates, step, total: nSim };
+}
+
+function runPowerMode() {
+  const p = readParams();
+  const design = deriveDesign(p);
+  const rates = deriveRates(p);
+  const rng = mulberry32(p.seed >>> 0);
+  const results = [];
+  const CHUNK = Math.max(1, Math.floor(4_000_000 / (design.nTotal * design.nTotal + 1)));
+  let s = 0;
+  runBtn.disabled = true;
+
+  function step() {
+    const end = Math.min(p.nSim, s + CHUNK);
+    for (; s < end; s++) {
+      const trt = simulateArm(rng, design.nTrt, rates.acmRateTrt, rates.dropoutRate, rates.lambdaTrt,
+        p.bnpTrtMean, p.bnpSD, p.bnpMissingProb, p.followup);
+      const ctrl = simulateArm(rng, design.nCtrl, rates.acmRateCtrl, rates.dropoutRate, rates.lambdaCtrl,
+        p.bnpCtrlMean, p.bnpSD, p.bnpMissingProb, p.followup);
+      const pool = poolArms(trt, ctrl);
+      results.push(runOneTrial(pool, p.alpha, p.bnpThreshold));
+    }
+    showProgress(s / p.nSim, s + ' / ' + p.nSim + ' trials');
+    if (s < p.nSim) {
+      setTimeout(step, 0);
+    } else {
+      finish();
+    }
+  }
+
+  function finish() {
+    hideProgress();
+    runBtn.disabled = false;
+    const power = results.filter(r => r.significant).length / results.length;
+    const meanZ = mean(results.map(r => r.z).filter(Number.isFinite));
+    const medP = median(results.map(r => r.p).filter(Number.isFinite));
+    const pctACM = mean(results.map(r => r.pctACM));
+    const pctCVH = mean(results.map(r => r.pctCVH));
+    const pctBNP = mean(results.map(r => r.pctBNP));
+
+    const hv = document.getElementById('headlineValue');
+    hv.textContent = (power * 100).toFixed(1) + '%';
+    hv.classList.remove('pending');
+    document.getElementById('statN').textContent = fmtN(design);
+    document.getElementById('statZ').textContent = meanZ.toFixed(2);
+    document.getElementById('statP').textContent = medP.toFixed(4);
+
+    renderFunnel(pctACM, pctCVH, pctBNP);
+    renderZHistogram(results.map(r => r.z), p.alpha);
+  }
+
+  step();
+}
+
+function runSampleSizeMode() {
+  const p = readParams();
+  runBtn.disabled = true;
+  const points = [];
+  const step = (p.nMax - p.nMin) / (p.nPoints - 1);
+  const enrolledVals = [];
+  for (let k = 0; k < p.nPoints; k++) enrolledVals.push(Math.round(p.nMin + k * step));
+
+  let idx = 0;
+  function nextPoint() {
+    if (idx >= enrolledVals.length) { finish(); return; }
+    const nEnr = enrolledVals[idx];
+    const runner = runPowerAt(nEnr, p.nSim, null);
+    const chunk = () => {
+      const r = runner.step();
+      showProgress((idx + r.s / runner.total) / enrolledVals.length,
+        'N=' + nEnr + ': ' + r.s + '/' + runner.total + ' trials  (' + (idx + 1) + '/' + enrolledVals.length + ' points)');
+      if (r.s < runner.total) {
+        setTimeout(chunk, 0);
+      } else {
+        const power = r.results.filter(x => x.significant).length / r.results.length;
+        points.push({ n: nEnr, power: power, design: runner.design,
+          pctACM: mean(r.results.map(x => x.pctACM)),
+          pctCVH: mean(r.results.map(x => x.pctCVH)),
+          pctBNP: mean(r.results.map(x => x.pctBNP)) });
+        idx++;
+        setTimeout(nextPoint, 0);
+      }
+    };
+    chunk();
+  }
+
+  function finish() {
+    hideProgress();
+    runBtn.disabled = false;
+    points.sort((a, b) => a.n - b.n);
+    let recommended = null;
+    for (const pt of points) { if (pt.power >= p.targetPower) { recommended = pt.n; break; } }
+
+    const hv = document.getElementById('headlineValue');
+    hv.classList.remove('pending');
+    if (recommended != null) {
+      hv.textContent = '≈ ' + recommended;
+    } else {
+      hv.textContent = '> ' + p.nMax;
+    }
+    const last = points[points.length - 1];
+    document.getElementById('statN').textContent = fmtN(last.design);
+    document.getElementById('statZ').textContent = (last.power * 100).toFixed(1) + '% @ N=' + last.n;
+    document.getElementById('statP').textContent = 'target ' + (p.targetPower * 100).toFixed(0) + '%';
+
+    const nearest = recommended != null ? points.find(pt => pt.n === recommended) : last;
+    renderFunnel(nearest.pctACM, nearest.pctCVH, nearest.pctBNP);
+    renderPowerCurve(points, p.targetPower, recommended);
+  }
+
+  nextPoint();
+}
+
+function mean(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : NaN; }
+function median(arr) {
+  if (!arr.length) return NaN;
+  const s = [...arr].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+runBtn.addEventListener('click', () => {
+  resetResults();
+  if (mode === 'power') runPowerMode(); else runSampleSizeMode();
+});
+
+// initialize view
+setMode('power');
+</script>
+</body>
+</html>
